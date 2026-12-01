@@ -112,4 +112,19 @@ curl.exe -i -X POST http://localhost:3000/api/projects/portfolio-site/feedback `
 
 Edge case: a message containing only spaces is trimmed and rejected as empty
 with `400 Bad Request`. Run the focused route tests with `npm test`.
+
+### CI for the portfolio feedback workflow
+
+`.github/workflows/portfolio-feedback-ci.yml` runs on pushes and pull requests
+across the repository. It uses Node.js 24, installs
+the committed lockfile with `npm ci`, then runs `npm run lint` and `npm test`.
+The whitespace-only message rejection is covered by the route test.
+
+To see how a regression fails the test step, change that edge-case test's
+expected status from `400` to `201` temporarily and run `npm test`: the actual
+status remains `400`, so the assertion fails and the command exits nonzero.
+Demonstrated locally: `400 !== 201`, with 3 tests passing, 1 failing, and exit
+code 1. Restore the expected value before pushing; a red job marks the workflow
+check as failed. To make that failure block merges, configure repository branch
+protection or a ruleset to require the **Lint and test feedback API** check.
 # mongo-schema

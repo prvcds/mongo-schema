@@ -67,7 +67,7 @@ app.use((req, res, next) => {
   next(error);
 });
 
-app.use((error, req, res, next) => {
+app.use((error, req, res, _next) => {
   const status = error.statusCode || error.status || 500;
   const message = status >= 500 ? "Internal server error" : error.message;
   const response = {

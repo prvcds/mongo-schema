@@ -1,0 +1,36 @@
+name: Portfolio feedback CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-test:
+    name: Lint and test feedback API
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: express-feedback
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: express-feedback/package-lock.json
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Lint feedback API and tests
+        run: npm run lint
+
+      - name: Run feedback route tests
+        run: npm test
