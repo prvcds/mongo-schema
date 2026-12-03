@@ -1,0 +1,14 @@
+{
+  "name": "learning-platform-network-debug",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Browser-to-server networking and CORS troubleshooting for a learning platform",
+  "scripts": {
+    "start:api": "node src/api-server.js",
+    "start:web": "node src/web-server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

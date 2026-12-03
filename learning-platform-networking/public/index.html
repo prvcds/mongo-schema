@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Web Basics Quiz | Learning Platform</title>
+    <style>
+      :root { font: 16px/1.5 system-ui, sans-serif; color: #20352d; background: #f3f7f4; }
+      body { max-width: 760px; margin: 48px auto; padding: 0 20px; }
+      main { padding: 28px; background: white; border: 1px solid #dfe9e2; border-radius: 14px; }
+      .tag { color: #187256; font-size: .75rem; font-weight: 700; letter-spacing: .12em; }
+      h1 { margin: 6px 0; font-size: 1.8rem; }
+      p { color: #66776e; }
+      button { padding: 11px 16px; color: white; background: #167254; border: 0; border-radius: 8px; font: inherit; cursor: pointer; }
+      button:focus-visible { outline: 3px solid #84c4a9; outline-offset: 3px; }
+      pre { min-height: 48px; padding: 14px; overflow-wrap: anywhere; background: #f2f6f3; border-radius: 8px; white-space: pre-wrap; }
+      .path { padding: 12px; color: #44564d; background: #f6f8f6; border-left: 3px solid #63a98b; font-size: .9rem; }
+    </style>
+    <script src="/config.js"></script>
+  </head>
+  <body>
+    <main>
+      <span class="tag">COURSE · WEB BASICS</span>
+      <h1>Quiz: HTTP request path</h1>
+      <p>Submit a fictional quiz attempt to test the learning platform API.</p>
+      <p class="path">Browser → DNS → TCP/TLS → HTTP preflight → quiz API → attempt response</p>
+      <button id="submit" type="button">Submit sample attempt</button>
+      <h2>Request result</h2>
+      <pre id="result" role="status" aria-live="polite">Ready. No learner data is used.</pre>
+    </main>
+    <script>
+      const result = document.querySelector("#result");
+      document.querySelector("#submit").addEventListener("click", async () => {
+        result.textContent = "Submitting quiz attempt…";
+        try {
+          const response = await fetch(
+            `${window.LEARNING_API_URL}/api/courses/course-web-basics/quizzes/quiz-http/attempts`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: "Bearer demo-student-token",
+              },
+              body: JSON.stringify({ answers: { q1: "A", q2: "C" } }),
+            },
+          );
+          const body = await response.json();
+          result.textContent = `HTTP ${response.status}\n${JSON.stringify(body, null, 2)}`;
+        } catch (error) {
+          result.textContent = `Browser fetch failed: ${error.message}\nCheck DevTools → Network for OPTIONS/POST, then Console for the browser CORS message.`;
+        }
+      });
+    </script>
+  </body>
+</html>
