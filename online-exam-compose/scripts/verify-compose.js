@@ -59,8 +59,9 @@ async function verify() {
     console.log(compose(["up", "-d", "--build"]));
 
     await waitForHealthyService("db");
+    await waitForHealthyService("redis");
     await waitForHealthyService("app");
-    console.log("PASS: MongoDB and app reached healthy status.");
+    console.log("PASS: MongoDB, Redis, and app reached healthy status.");
 
     const examId = "exam-algebra-basics";
     const questions = await requestJson(`${baseUrl}/api/exams/${examId}/questions`);
@@ -69,6 +70,29 @@ async function verify() {
       throw new Error("Question delivery exposed an answer key");
     }
     console.log("PASS: seeded exam questions delivered without answer keys.");
+
+    const metricsBeforeResponse = await fetch(`${baseUrl}/debug/cache-metrics`);
+    const metricsBefore = await metricsBeforeResponse.json();
+    const firstCachedResponse = await fetch(`${baseUrl}/api/exams/${examId}/questions`);
+    if (firstCachedResponse.headers.get("x-question-cache") !== "HIT") {
+      throw new Error("Expected seeded question read to be cached");
+    }
+    for (let index = 0; index < 99; index += 1) {
+      const response = await fetch(`${baseUrl}/api/exams/${examId}/questions`);
+      if (response.status !== 200 || response.headers.get("x-question-cache") !== "HIT") {
+        throw new Error("Repeated question read did not return a cache hit");
+      }
+    }
+    const metricsAfterResponse = await fetch(`${baseUrl}/debug/cache-metrics`);
+    const metricsAfter = await metricsAfterResponse.json();
+    const databaseReadDelta = metricsAfter.databaseReads - metricsBefore.databaseReads;
+    const hitDelta = metricsAfter.hits - metricsBefore.hits;
+    if (databaseReadDelta !== 0 || hitDelta !== 100) {
+      throw new Error(`Unexpected cache metrics: DB reads +${databaseReadDelta}, hits +${hitDelta}`);
+    }
+    console.log(
+      "Cache measurement (100 repeated reads): estimated without cache = 100 Mongo reads; with Redis = 0 additional Mongo reads, 100 Redis hits.",
+    );
 
     const candidateId = `smoke-candidate-${crypto.randomUUID().slice(0, 8)}`;
     const attempt = await requestJson(`${baseUrl}/api/exams/${examId}/attempts`, {
@@ -102,6 +126,7 @@ async function verify() {
     console.log("Compose stopped; named volume retained (not removed).");
     console.log(compose(["up", "-d"]));
     await waitForHealthyService("db");
+    await waitForHealthyService("redis");
     await waitForHealthyService("app");
     const restoredAttempt = await requestJson(`${baseUrl}/api/attempts/${attempt.attemptId}`);
     if (

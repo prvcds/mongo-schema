@@ -1,6 +1,12 @@
 const crypto = require("node:crypto");
 const express = require("express");
 const { MongoClient } = require("mongodb");
+const { createClient } = require("redis");
+const {
+  QUESTION_CACHE_TTL_SECONDS,
+  invalidateQuestionCache,
+  questionCacheKey,
+} = require("./question-cache");
 
 const SAMPLE_EXAM_ID = "exam-algebra-basics";
 const SAMPLE_QUESTIONS = [
@@ -36,51 +42,131 @@ function createMongoClient(env = process.env) {
   return new MongoClient(uri, { serverSelectionTimeoutMS: 5000 });
 }
 
-async function initializeDatabase(database) {
+async function upsertQuestion(database, cache, question, logger = console) {
+  await database.collection("questions").updateOne(
+    { examId: SAMPLE_EXAM_ID, questionId: question.id },
+    {
+      $set: {
+        prompt: question.prompt,
+        options: question.options,
+        answerKey: question.answerKey,
+      },
+      $setOnInsert: {
+        examId: SAMPLE_EXAM_ID,
+        questionId: question.id,
+      },
+    },
+    { upsert: true },
+  );
+  await invalidateQuestionCache(cache, SAMPLE_EXAM_ID, logger);
+}
+
+async function initializeDatabase(database, cache, logger = console) {
   const questions = database.collection("questions");
   await questions.createIndex({ examId: 1, questionId: 1 }, { unique: true });
   await database.collection("attempts").createIndex({ candidateId: 1, startedAt: -1 });
   await database.collection("attempts").createIndex({ "auditTrail.eventId": 1 });
 
   for (const question of SAMPLE_QUESTIONS) {
-    await questions.updateOne(
-      { examId: SAMPLE_EXAM_ID, questionId: question.id },
-      {
-        $setOnInsert: {
-          examId: SAMPLE_EXAM_ID,
-          questionId: question.id,
-          prompt: question.prompt,
-          options: question.options,
-          answerKey: question.answerKey,
-        },
-      },
-      { upsert: true },
-    );
+    await upsertQuestion(database, cache, question, logger);
   }
 }
 
-function createApp({ database }) {
+function createApp({
+  database,
+  cache = null,
+  logger = console,
+  cacheMetricsEnabled = false,
+}) {
   const app = express();
   app.disable("x-powered-by");
   app.use(express.json({ limit: "32kb" }));
+  const cacheMetrics = { hits: 0, misses: 0, bypasses: 0, databaseReads: 0 };
 
   app.get("/health", async (req, res, next) => {
     try {
       await database.command({ ping: 1 });
-      res.json({ status: "ok", database: "ready" });
+      res.json({
+        status: "ok",
+        database: "ready",
+        cache: cache?.isReady === false ? "bypass" : cache ? "ready" : "disabled",
+      });
     } catch (error) {
       next(error);
     }
   });
 
+  if (cacheMetricsEnabled) {
+    app.get("/debug/cache-metrics", (req, res) => {
+      res.setHeader("Cache-Control", "no-store");
+      res.json({ ...cacheMetrics });
+    });
+  }
+
   app.get("/api/exams/:examId/questions", async (req, res, next) => {
+    const key = questionCacheKey(req.params.examId);
+    res.setHeader("Cache-Control", "private, no-store");
     try {
+      if (cache) {
+        try {
+          const cachedValue = await cache.get(key);
+          if (cachedValue) {
+            const cachedQuestions = JSON.parse(cachedValue);
+            if (
+              Array.isArray(cachedQuestions) &&
+              cachedQuestions.length > 0 &&
+              cachedQuestions.every((question) =>
+                question &&
+                typeof question.questionId === "string" &&
+                typeof question.prompt === "string" &&
+                Array.isArray(question.options))
+            ) {
+              const questions = cachedQuestions.map(({ questionId, prompt, options }) => ({
+                questionId,
+                prompt,
+                options,
+              }));
+              cacheMetrics.hits += 1;
+              res.setHeader("X-Question-Cache", "HIT");
+              return res.json({ examId: req.params.examId, questions });
+            }
+            await cache.del(key);
+          }
+          cacheMetrics.misses += 1;
+        } catch (error) {
+          cacheMetrics.bypasses += 1;
+          logger.warn(JSON.stringify({
+            event: "cache.operation_failed",
+            operation: "read",
+            errorName: error.name,
+          }));
+          res.setHeader("X-Question-Cache", "BYPASS");
+        }
+      }
+
+      cacheMetrics.databaseReads += 1;
       const questions = await database
         .collection("questions")
         .find({ examId: req.params.examId })
         .project({ _id: 0, questionId: 1, prompt: 1, options: 1 })
         .toArray();
       if (questions.length === 0) return res.status(404).json({ error: "Exam not found" });
+      if (cache && !res.getHeader("X-Question-Cache")) {
+        res.setHeader("X-Question-Cache", "MISS");
+        try {
+          await cache.set(key, JSON.stringify(questions), {
+            EX: QUESTION_CACHE_TTL_SECONDS,
+          });
+        } catch (error) {
+          cacheMetrics.bypasses += 1;
+          res.setHeader("X-Question-Cache", "BYPASS");
+          logger.warn(JSON.stringify({
+            event: "cache.operation_failed",
+            operation: "write",
+            errorName: error.name,
+          }));
+        }
+      }
       return res.json({ examId: req.params.examId, questions });
     } catch (error) {
       return next(error);
@@ -188,8 +274,38 @@ async function start() {
   const client = createMongoClient();
   await client.connect();
   const database = client.db(requiredEnv("MONGO_DATABASE"));
-  await initializeDatabase(database);
-  const app = createApp({ database });
+  let cache = null;
+  let redisClient = null;
+  if (process.env.REDIS_URL) {
+    redisClient = createClient({
+      url: process.env.REDIS_URL,
+      disableOfflineQueue: true,
+      socket: { connectTimeout: 2000 },
+    });
+    redisClient.on("error", (error) => {
+      console.warn(JSON.stringify({
+        event: "cache.connection_error",
+        errorName: error.name,
+      }));
+    });
+    try {
+      await redisClient.connect();
+      cache = redisClient;
+    } catch (error) {
+      console.warn(JSON.stringify({
+        event: "cache.startup_bypass",
+        errorName: error.name,
+      }));
+      redisClient.destroy();
+      redisClient = null;
+    }
+  }
+  await initializeDatabase(database, cache);
+  const app = createApp({
+    database,
+    cache,
+    cacheMetricsEnabled: process.env.CACHE_METRICS_ENABLED === "true",
+  });
   const port = Number(process.env.APP_PORT) || 3002;
   const server = app.listen(port, "0.0.0.0", () => {
     console.log(`Online exam API listening on port ${port}`);
@@ -197,6 +313,7 @@ async function start() {
 
   const shutdown = async () => {
     server.close(async () => {
+      if (redisClient?.isOpen) await redisClient.quit();
       await client.close();
       process.exit(0);
     });
@@ -212,4 +329,9 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createApp, initializeDatabase, start };
+module.exports = {
+  createApp,
+  initializeDatabase,
+  start,
+  upsertQuestion,
+};

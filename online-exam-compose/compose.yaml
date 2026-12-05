@@ -32,6 +32,28 @@ services:
       retries: 12
       start_period: 10s
 
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command:
+      [
+        "redis-server",
+        "--save",
+        "",
+        "--appendonly",
+        "no",
+        "--maxmemory",
+        "128mb",
+        "--maxmemory-policy",
+        "allkeys-lru"
+      ]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
   app:
     build: .
     restart: unless-stopped
@@ -44,10 +66,14 @@ services:
       MONGO_USERNAME: ${MONGO_APP_USERNAME:?Set MONGO_APP_USERNAME in .env}
       MONGO_PASSWORD: ${MONGO_APP_PASSWORD:?Set MONGO_APP_PASSWORD in .env}
       MONGO_AUTH_SOURCE: ${MONGO_DATABASE:?Set MONGO_DATABASE in .env}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      CACHE_METRICS_ENABLED: "true"
     ports:
       - "${APP_PORT:-3002}:3002"
     depends_on:
       db:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     healthcheck:
       test:
