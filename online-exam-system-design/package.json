@@ -1,0 +1,13 @@
+{
+  "name": "online-exam-system-design",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Day-15 system design architecture and verification demo for online exam question delivery and attempt audit trail",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/architecture.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

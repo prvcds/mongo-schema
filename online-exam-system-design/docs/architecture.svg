@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 680" width="1120" height="680" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+    </marker>
+    <marker id="arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#b91c1c"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#b45309"/>
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#047857"/>
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1120" height="680" fill="#f8fafc" rx="8"/>
+  <text x="28" y="38" font-size="20" font-weight="700" fill="#0f172a">Online Exam Platform — Component-Level Architecture (Question Delivery &amp; Attempt Audit Trail)</text>
+  <text x="28" y="60" font-size="12.5" fill="#475569">Shows API, Cache, Primary DB, Async Audit Queue, Bottlenecks, Failure Boundaries, and Horizontal/Sharded Scaling</text>
+
+  <!-- Failure Boundary 1: Cache (Fail-Open) -->
+  <rect x="440" y="92" width="275" height="170" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="2" stroke-dasharray="7,5"/>
+  <text x="454" y="114" font-size="11.5" font-weight="700" fill="#065f46">FAILURE BOUNDARY 1: FAIL-OPEN CACHE</text>
+  <text x="454" y="130" font-size="10.5" fill="#047857">On Redis error -> bypass to DB (X-Question-Cache: BYPASS)</text>
+
+  <!-- Failure Boundary 2: Durable Primary DB (Fail-Closed) -->
+  <rect x="440" y="290" width="335" height="275" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="2" stroke-dasharray="7,5"/>
+  <text x="454" y="312" font-size="11.5" font-weight="700" fill="#991b1b">FAILURE BOUNDARY 2: FAIL-CLOSED DURABLE COMMIT</text>
+  <text x="454" y="328" font-size="10.5" fill="#b91c1c">Primary down -> HTTP 503 (never fake 201 on unpersisted submit)</text>
+
+  <!-- Failure Boundary 3: Async Audit Queue (Fail-Isolated) -->
+  <rect x="810" y="290" width="285" height="275" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="2" stroke-dasharray="7,5"/>
+  <text x="824" y="312" font-size="11.5" font-weight="700" fill="#92400e">FAILURE BOUNDARY 3: FAIL-ISOLATED QUEUE</text>
+  <text x="824" y="328" font-size="10.5" fill="#b45309">Worker lag/outage -> outbox buffers; submits stay 201</text>
+
+  <!-- Client -->
+  <rect x="28" y="255" width="160" height="110" rx="8" fill="#ffffff" stroke="#334155" stroke-width="1.8"/>
+  <text x="108" y="285" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">Exam Client</text>
+  <text x="108" y="305" text-anchor="middle" font-size="11" fill="#475569">Candidate Browser</text>
+  <text x="108" y="326" text-anchor="middle" font-size="10.5" fill="#334155">HTTPS + JWT</text>
+  <text x="108" y="344" text-anchor="middle" font-size="10.5" fill="#334155">Idempotency-Key</text>
+
+  <!-- Load Balancer / API Tier -->
+  <rect x="230" y="210" width="175" height="205" rx="8" fill="#eff6ff" stroke="#1d4ed8" stroke-width="2"/>
+  <text x="317" y="236" text-anchor="middle" font-size="14" font-weight="700" fill="#1e3a8a">Stateless API Tier</text>
+  <text x="317" y="254" text-anchor="middle" font-size="11" fill="#1d4ed8">ALB + N Express/Node pods</text>
+  <line x1="244" y1="266" x2="391" y2="266" stroke="#bfdbfe" stroke-width="1"/>
+  <text x="244" y="286" font-size="10.5" fill="#1e293b">GET /exams/:id/questions</text>
+  <text x="244" y="302" font-size="10" fill="#475569">  strips answerKey + no-store</text>
+  <text x="244" y="324" font-size="10.5" fill="#1e293b">POST /exams/:id/attempts</text>
+  <text x="244" y="340" font-size="10" fill="#475569">  idempotent attempt + audit</text>
+  <text x="244" y="362" font-size="10.5" fill="#1e293b">POST /attempts/:id/events</text>
+  <text x="244" y="378" font-size="10.5" fill="#1e293b">GET /attempts/:id/audit</text>
+  <text x="244" y="398" font-size="10.5" fill="#1e293b">GET /health  |  /metrics</text>
+
+  <!-- Redis Cache -->
+  <rect x="462" y="146" width="232" height="96" rx="8" fill="#ffffff" stroke="#059669" stroke-width="1.8"/>
+  <text x="578" y="170" text-anchor="middle" font-size="14" font-weight="700" fill="#065f46">Redis Question Cache</text>
+  <text x="578" y="190" text-anchor="middle" font-size="11" fill="#047857">Key: exam:&lt;id&gt;:questions:v1</text>
+  <text x="578" y="208" text-anchor="middle" font-size="10.5" fill="#334155">TTL 60s + single-flight coalescing</text>
+  <text x="578" y="226" text-anchor="middle" font-size="10" fill="#475569">Absorbs exam-start read burst</text>
+
+  <!-- Primary DB -->
+  <rect x="460" y="346" width="295" height="198" rx="8" fill="#ffffff" stroke="#dc2626" stroke-width="1.8"/>
+  <text x="607" y="370" text-anchor="middle" font-size="14" font-weight="700" fill="#991b1b">MongoDB Primary (Replica Set / Shards)</text>
+  <rect x="476" y="384" width="263" height="34" rx="5" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="486" y="405" font-size="11" fill="#0f172a">questions: {examId, questionId, prompt, options, answerKey}</text>
+
+  <rect x="476" y="424" width="263" height="34" rx="5" fill="#fff1f2" stroke="#fca5a5"/>
+  <text x="486" y="445" font-size="11" fill="#7f1d1d">attempts: {attemptId, candidateId, idempotencyKey, answers}</text>
+
+  <rect x="476" y="464" width="263" height="34" rx="5" fill="#fff1f2" stroke="#fca5a5"/>
+  <text x="486" y="485" font-size="11" fill="#7f1d1d">audit_events (append-only): {attemptId, seq, eventId, type}</text>
+
+  <rect x="476" y="504" width="263" height="28" rx="5" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="486" y="522" font-size="10.5" fill="#334155">outbox: pending export jobs (atomic with audit write)</text>
+
+  <!-- Bottleneck badge -->
+  <rect x="460" y="576" width="315" height="44" rx="6" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+  <text x="617" y="595" text-anchor="middle" font-size="11.5" font-weight="700" fill="#92400e">PRIMARY BOTTLENECK: Exam-end write burst</text>
+  <text x="617" y="611" text-anchor="middle" font-size="10.5" fill="#78350f">Concurrent submits/autosaves hit primary IOPS &amp; indexes</text>
+
+  <!-- Async Queue + Worker -->
+  <rect x="832" y="352" width="242" height="82" rx="8" fill="#ffffff" stroke="#d97706" stroke-width="1.8"/>
+  <text x="953" y="376" text-anchor="middle" font-size="13.5" font-weight="700" fill="#92400e">Audit Export Queue</text>
+  <text x="953" y="395" text-anchor="middle" font-size="10.5" fill="#475569">Redis Streams / SQS + Outbox Relay</text>
+  <text x="953" y="414" text-anchor="middle" font-size="10.5" fill="#334155">Idempotent by eventId</text>
+
+  <rect x="832" y="462" width="242" height="82" rx="8" fill="#ffffff" stroke="#64748b" stroke-width="1.6"/>
+  <text x="953" y="486" text-anchor="middle" font-size="13" font-weight="700" fill="#1e293b">Downstream Consumers</text>
+  <text x="953" y="505" text-anchor="middle" font-size="10.5" fill="#475569">WORM Object Storage Archive</text>
+  <text x="953" y="523" text-anchor="middle" font-size="10.5" fill="#475569">Proctor Analytics &amp; Grading</text>
+
+  <!-- Scaling Box -->
+  <rect x="810" y="576" width="285" height="44" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="952" y="595" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1e40af">SCALING: Shard attempts/audit_events</text>
+  <text x="952" y="611" text-anchor="middle" font-size="10.5" fill="#1e3a8a">Hashed attemptId shard key + N API pods</text>
+
+  <!-- Arrows -->
+  <line x1="188" y1="310" x2="228" y2="310" stroke="#334155" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="405" y1="250" x2="460" y2="196" stroke="#047857" stroke-width="2" marker-end="url(#arrow-green)"/>
+  <text x="412" y="206" font-size="10" font-weight="600" fill="#047857">1. Read cache</text>
+
+  <line x1="578" y1="242" x2="578" y2="344" stroke="#334155" stroke-width="1.8" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+  <text x="586" y="278" font-size="10" fill="#334155">Miss / Bypass</text>
+
+  <line x1="405" y1="355" x2="458" y2="430" stroke="#b91c1c" stroke-width="2" marker-end="url(#arrow-red)"/>
+  <text x="404" y="418" font-size="10" font-weight="600" fill="#b91c1c">2. Commit</text>
+
+  <line x1="755" y1="518" x2="830" y2="395" stroke="#b45309" stroke-width="2" marker-end="url(#arrow-amber)"/>
+  <text x="760" y="458" font-size="10" font-weight="600" fill="#b45309">3. Outbox</text>
+
+  <line x1="953" y1="434" x2="953" y2="460" stroke="#334155" stroke-width="1.8" marker-end="url(#arrow)"/>
+
+  <!-- Footer -->
+  <text x="28" y="655" font-size="11" fill="#64748b">Trade-off: Synchronous commit on primary DB adds slight write latency vs blind queuing, but guarantees zero lost submissions and immediate read-after-write audit visibility.</text>
+</svg>
